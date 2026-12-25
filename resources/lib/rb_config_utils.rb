@@ -100,7 +100,7 @@ module Config_utils
     end
 
     # Set role for chef
-    def self.update_chef_roles(mode)
+    def self.update_chef_roles
       file_paths = [
         '/etc/chef/role-once.json.default',
         '/etc/chef/role.json.default'
@@ -109,7 +109,7 @@ module Config_utils
       content = {
         "run_list": [
           "role[sensor]",
-          mode == "proxy" ? "role[gatewaycp-sensor]" : "role[gateway-sensor]"
+          "role[gateway-sensor]"
         ],
         "redBorder": {
           "force-run-once": true
@@ -217,17 +217,6 @@ module Config_utils
      end
      ret
    end
-
-  # Function to check a valid cloud address
-   # Suggest rfc1178
-   # Max of 253 characters with hostname
-   def self.check_cloud_address(cloud_address)
-    ret = false
-    unless (cloud_address =~ /^(([a-zA-Z0-9]|[a-zA-Z0-9][a-zA-Z0-9\-]*[a-zA-Z0-9])\.)*([A-Za-z0-9]|[A-Za-z0-9][A-Za-z0-9\-]*[A-Za-z0-9])$/).nil?
-      ret = true
-    end
-    ret
-  end
 
    # Function to check hostname. # Based on rfc1123 and sethostname()
    # Max of 63 characters
