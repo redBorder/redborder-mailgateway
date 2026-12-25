@@ -37,19 +37,20 @@ local_tty_warning_wizard unless Config_utils.is_local_tty or opt["f"]
 
 init_conf = YAML.load_file(INITCONF)
 
-registration_mode = init_conf['registration_mode']
-
-if registration_mode == "proxy"
-  cloud_address = init_conf['cloud_address']
-else
-  webui_host = init_conf['webui_host']
-
-  webui_user = init_conf['webui_user']
-
-  webui_pass = init_conf['webui_pass']
-
-  gateway_node_name = init_conf['gateway_node_name']
+# The Mail-Gateway is only registered to a manager: the proxy mode of older
+# wizards needed a gatewaycp-sensor role that the manager does not have
+if init_conf['registration_mode'] == "proxy"
+  puts "Error: the proxy registration mode is not supported. Run rb_setup_wizard to register the Mail-Gateway to a manager."
+  exit 1
 end
+
+webui_host = init_conf['webui_host']
+
+webui_user = init_conf['webui_user']
+
+webui_pass = init_conf['webui_pass']
+
+gateway_node_name = init_conf['gateway_node_name']
 cdomain = init_conf['cdomain']
 
 network = init_conf['network']
@@ -171,38 +172,28 @@ system('yum install systemd -y')
 #TODO: check if needed: rm -f /boot/initrd*kdump.*
 system('service kdump start')
 
-###########################
-# Configure cloud address #
-###########################
+############################
+# Register to the manager  #
+############################
 if opt["r"]
-  Config_utils.update_chef_roles registration_mode
-  if registration_mode == "proxy"
-    if Config_utils.check_cloud_address(cloud_address)
-      GATEWAYOPTS="-t gateway -i -d -f"
-      system("/usr/lib/redborder/bin/rb_register_url.sh -u #{cloud_address} -c #{cdomain} #{GATEWAYOPTS}")
-    else
-      p err_msg = "Invalid cloud address. Please review #{INITCONF} file"
-      exit 1
-    end
+  Config_utils.update_chef_roles
+  system("sudo hostnamectl set-hostname #{gateway_node_name}")
+  Config_utils.ensure_log_file_exists
+  system("echo 'Sensor #{gateway_node_name} association in progress...' > #{Config_utils.log_file}")
+  system("/usr/lib/redborder/scripts/rb_associate_sensor.rb -u #{webui_user} -p #{webui_pass} -i #{Config_utils.get_ip_address} -m #{webui_host} >> #{Config_utils.log_file} 2>&1")
+  if $?.exitstatus == 0
+    Config_utils.hook_hosts(webui_host, cdomain)
+    Config_utils.replace_chef_server_url(cdomain)
+    
+    system("sed -i '/webui_pass/d' #{INITCONF}")
+    puts "Sensor registered to the manager, please wait..."
+    puts "You can see logs in #{Config_utils.log_file}"
+    system("/usr/lib/redborder/bin/rb_register_finish.sh >> #{Config_utils.log_file} 2>&1")
+    puts "Registration and configuration finished!"
   else
-    system("sudo hostnamectl set-hostname #{gateway_node_name}")
-    Config_utils.ensure_log_file_exists
-    system("echo 'Sensor #{gateway_node_name} association in progress...' > #{Config_utils.log_file}")
-    system("/usr/lib/redborder/scripts/rb_associate_sensor.rb -u #{webui_user} -p #{webui_pass} -i #{Config_utils.get_ip_address} -m #{webui_host} >> #{Config_utils.log_file} 2>&1")
-    if $?.exitstatus == 0
-      Config_utils.hook_hosts(webui_host, cdomain)
-      Config_utils.replace_chef_server_url(cdomain)
-      
-      system("sed -i '/webui_pass/d' #{INITCONF}")
-      puts "Sensor registered to the manager, please wait..."
-      puts "You can see logs in #{Config_utils.log_file}"
-      system("/usr/lib/redborder/bin/rb_register_finish.sh >> #{Config_utils.log_file} 2>&1")
-      puts "Registration and configuration finished!"
-    else
-      
-      puts "Error: Sensor association failed with exit status #{$?.exitstatus}."
-      puts "Please review #{INITCONF} file or network configuration..."
-      puts "See \"#{Config_utils.log_file}\" for more details."
-    end
+    
+    puts "Error: Sensor association failed with exit status #{$?.exitstatus}."
+    puts "Please review #{INITCONF} file or network configuration..."
+    puts "See \"#{Config_utils.log_file}\" for more details."
   end
 end
