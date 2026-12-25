@@ -18,7 +18,6 @@ opt = Getopt::Std.getopts("f")
 # Load old configuration if any
 init_conf = YAML.load_file(CONFFILE) rescue nil
 init_conf_webui_address = init_conf['webui_host'] rescue nil
-init_conf_cloud_address = init_conf['cloud_address'] rescue nil
 init_conf_network = init_conf['network'] rescue nil
 
 def cancel_wizard()
@@ -70,8 +69,7 @@ general_conf = {
     "webui_user" => "admin",
     "gateway_node_name" => "gateway-sensor",
     "webui_pass" => "",
-    "registration_mode" => "proxy",
-    "cloud_address" => "rblive.redborder.com",
+    "registration_mode" => "manager",
     "network" => {
         "interfaces" => [],
         "dns" => []
@@ -191,14 +189,9 @@ end
 # Registration #
 ################
 
-registration_mode = ModeConf.new
-registration_mode.doit
-general_conf["registration_mode"] = registration_mode.conf.to_s
-registration_mode = general_conf["registration_mode"]
-cancel_wizard if registration_mode == ""
-
+# The Mail-Gateway is always registered to a manager (there is no proxy mode)
 make_registration = true
-unless init_conf_cloud_address.nil? || init_conf_webui_address.nil?
+unless init_conf_webui_address.nil?
     dialog = MRDialog.new
     dialog.clear = true
     dialog.title = "Confirm configuration"
@@ -211,32 +204,19 @@ EOF
 end
 
 if make_registration
-    if registration_mode == "proxy"
-        ###############################
-        # CLOUD ADDRESS CONFIGURATION #
-        ###############################
+    ###############################
+    #   MANAGER CONFIGURATION     #
+    ###############################
 
-        # Conf for hostname and domain
-        cloud_address_conf = CloudAddressConf.new
-        cloud_address_conf.doit # launch wizard
-        cancel_wizard if cloud_address_conf.cancel
-        general_conf["cloud_address"] = cloud_address_conf.conf[:cloud_address]
-        general_conf["cdomain"] = cloud_address_conf.conf[:cdomain]
-    else
-        ###############################
-        #      SSH CONFIGURATION      #
-        ###############################
-
-        # Conf for hostname and domain
-        init_conf_webui_address_conf = RegularRegistration.new
-        init_conf_webui_address_conf.doit # launch wizard
-        cancel_wizard if init_conf_webui_address_conf.cancel
-        general_conf["webui_host"] = init_conf_webui_address_conf.conf[:host]
-        general_conf["webui_user"] = init_conf_webui_address_conf.conf[:user]
-        general_conf["webui_pass"] = init_conf_webui_address_conf.conf[:pass]
-        general_conf["gateway_node_name"] = init_conf_webui_address_conf.conf[:node_name]
-        general_conf["cdomain"] = init_conf_webui_address_conf.conf[:cdomain]
-    end
+    # Conf for hostname and domain
+    init_conf_webui_address_conf = RegularRegistration.new
+    init_conf_webui_address_conf.doit # launch wizard
+    cancel_wizard if init_conf_webui_address_conf.cancel
+    general_conf["webui_host"] = init_conf_webui_address_conf.conf[:host]
+    general_conf["webui_user"] = init_conf_webui_address_conf.conf[:user]
+    general_conf["webui_pass"] = init_conf_webui_address_conf.conf[:pass]
+    general_conf["gateway_node_name"] = init_conf_webui_address_conf.conf[:node_name]
+    general_conf["cdomain"] = init_conf_webui_address_conf.conf[:cdomain]
 end
 
 ###############################
@@ -279,16 +259,8 @@ unless general_conf["network"]["dns"].nil? or general_conf["network"]["dns"].emp
 end
 
 text += "\n- Make Registration: #{make_registration}\n"
-text += "    Mode: #{registration_mode}\n"
 
-if registration_mode == "proxy" and make_registration
-    text += "\n- Cloud address: #{general_conf["cloud_address"]}\n"
-    general_conf.delete('webui_host')
-    general_conf.delete('webui_user')
-    general_conf.delete('webui_pass')
-    general_conf.delete('gateway_node_name')
-elsif make_registration
-    general_conf.delete('cloud_address')
+if make_registration
     text += "    Host : #{general_conf['webui_host']}\n"
     text += "    User : #{general_conf['webui_user']}\n"
     text += "    Pass : #{'*' * general_conf['webui_pass'].length}\n"
