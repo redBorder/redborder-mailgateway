@@ -14,6 +14,9 @@ Requires: bash dialog dmidecode rsync nc telnet redborder-common redborder-cinc-
 Requires: alternatives java-1.8.0-openjdk java-1.8.0-openjdk-devel
 Requires: network-scripts network-scripts-teamd
 Requires: ipmitool
+# Mail filter: postfix with the rb_mail_filter content filter, the local reputation
+# cache and the satellite that runs the quarantine commands of the webui
+Requires: postfix redis redborder-satellite
 
 %description
 %{summary}
@@ -41,6 +44,7 @@ chmod 0755 %{buildroot}/usr/lib/redborder/scripts/*
 install -D -m 0644 resources/lib/rb_wiz_lib.rb %{buildroot}/usr/lib/redborder/lib
 install -D -m 0644 resources/lib/rb_config_utils.rb %{buildroot}/usr/lib/redborder/lib
 install -D -m 0644 resources/lib/rb_functions.sh %{buildroot}/usr/lib/redborder/lib
+install -D -m 0644 resources/lib/rb_mail_gateway.rb %{buildroot}/usr/lib/redborder/lib
 install -D -m 0644 resources/systemd/rb-init-conf.service %{buildroot}/usr/lib/systemd/system/rb-init-conf.service
 install -D -m 0755 resources/lib/dhclient-enter-hooks %{buildroot}/usr/lib/redborder/lib/dhclient-enter-hooks
 
@@ -123,10 +127,14 @@ update-alternatives --set java $(find /usr/lib/jvm/*java-1.8.0-openjdk* -name "j
 /usr/lib/redborder/lib/rb_wiz_lib.rb
 /usr/lib/redborder/lib/rb_config_utils.rb
 /usr/lib/redborder/lib/rb_functions.sh
+/usr/lib/redborder/lib/rb_mail_gateway.rb
 /usr/lib/systemd/system/rb-init-conf.service
 %doc
 
 %changelog
+* Fri Dec 25 2026 Miguel Negrón <manegron@redborder.com>
+- Add the mail filter: rb_mail_filter, rb_mail_dissection, rb_mail_quarantine and rb_sync_mail_cache
+
 * Wed Nov 25 2026 Miguel Negrón <manegron@redborder.com>
 - Migrate from Chef to Cinc: require redborder-cinc-client instead of redborder-chef-client and chef-workstation
 
