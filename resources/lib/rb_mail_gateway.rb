@@ -47,6 +47,9 @@ module RbMailGateway
 
   HTTP_TIMEOUT = 10
 
+  # Chef adds the CA of the manager to them
+  SYSTEM_CAS = '/etc/pki/tls/certs/ca-bundle.crt'.freeze
+
   module_function
 
   def config(file = CONFIG_FILE)
@@ -69,15 +72,24 @@ module RbMailGateway
               connect_timeout: 2, read_timeout: 5, write_timeout: 5)
   end
 
-  # Builds a Net::HTTP for the url. The manager services use the certificates
-  # of the cluster, which the sensors do not trust (like snort3 verify_ssl=false).
+  # Chef creates a file for each service of the manager with a valid certificate
+  def verify_certificate?(host)
+    File.exist?("/etc/redborder/manager-tls/#{host}")
+  end
+
+  # Builds a Net::HTTP for the url
   def http_for(uri, timeout = HTTP_TIMEOUT)
     http = Net::HTTP.new(uri.host, uri.port)
     http.open_timeout = timeout
     http.read_timeout = timeout
     if uri.scheme == 'https'
       http.use_ssl = true
-      http.verify_mode = OpenSSL::SSL::VERIFY_NONE
+      if verify_certificate?(uri.host)
+        http.verify_mode = OpenSSL::SSL::VERIFY_PEER
+        http.ca_file = SYSTEM_CAS
+      else
+        http.verify_mode = OpenSSL::SSL::VERIFY_NONE
+      end
     end
     http
   end

@@ -381,7 +381,8 @@ class MailDissection
     client = Aws::S3::Client.new(
       endpoint: endpoint, region: s3['region'] || 'us-east-1', force_path_style: true,
       access_key_id: s3['access_key_id'], secret_access_key: s3['secret_access_key'],
-      ssl_verify_peer: false, http_open_timeout: 10, http_read_timeout: 60
+      ssl_verify_peer: RbMailGateway.verify_certificate?(URI(endpoint).host), ssl_ca_bundle: RbMailGateway::SYSTEM_CAS,
+      http_open_timeout: 10, http_read_timeout: 60
     )
     client.put_object(bucket: s3['bucket'] || 'malware', key: "mdata/input/#{sha}", body: data)
     @log.info("#{@email_id} - file #{sha} uploaded to s3")
