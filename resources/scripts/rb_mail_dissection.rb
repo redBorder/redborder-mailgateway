@@ -29,6 +29,7 @@
 # Exit codes: 0 deliver the mail, 11 keep it in quarantine, 1 error.
 
 require 'digest'
+require 'ipaddr'
 require 'optparse'
 require 'time'
 require "#{ENV['RBLIB'] || '/usr/lib/redborder/lib'}/rb_mail_gateway"
@@ -113,7 +114,10 @@ class MailDissection
       'email_destinations' => recipients.map { |r| clean_address(r) }.uniq,
       'timestamp' => (@mail.date ? @mail.date.to_time.to_i : Time.now.to_i),
       'headers' => @mail.header.fields.map { |f| "#{f.name}: #{f.value}" }.join("\n")[0, 8192],
-      'src' => original_ip || @client_ip.to_s,
+      # The address of the SMTP client: the one of the Exchange header can be forged
+      # by the sender, so it is only checked as one more address (original_src)
+      'src' => @client_ip.to_s,
+      'original_src' => original_ip,
       'dst' => @conf['relay_host'].to_s,
     }
   end
@@ -122,11 +126,17 @@ class MailDissection
     addr.to_s.tr('<>', '').strip.downcase
   end
 
-  # Client address that Exchange Online keeps when it relays the mail
+  # Client address that Exchange Online keeps when it relays the mail, only from
+  # the headers (never the body) and only if it is an address. Anybody can add
+  # this header: it never replaces the address of the SMTP client.
   def original_ip
     ip = @mail.header['X-MS-Exchange-CrossPremises-OriginalClientIPAddress']&.value.to_s.strip
-    ip = @mail.to_s[/CrossPremises-OriginalClientIPAddress: ([0-9.]+)/, 1].to_s if ip.empty?
-    ip.empty? ? nil : ip
+    ip = @mail.header.raw_source.to_s[/^X-MS-Exchange-CrossPremises-OriginalClientIPAddress:[ \t]*(\S+)/i, 1].to_s if ip.empty?
+    ip = ip.delete_prefix('[').delete_suffix(']')
+    IPAddr.new(ip)
+    ip
+  rescue IPAddr::Error, ArgumentError
+    nil
   end
 
   def sender_list(sender)
@@ -345,14 +355,17 @@ class MailDissection
     end
   end
 
+  # The address of the SMTP client and, as one more, the one of the Exchange
+  # header: either dirty makes the mail dirty. The header (that the sender can
+  # forge) can make the verdict worse, never better: its whitelist does not count.
   def check_ip(info)
-    ip = info['src'].to_s
-    return [] if ip.empty?
-
-    score, = score_of('ip', ip)
-    st = status('ip', ip, score)
-    update_list_type(info, st)
-    [{ kind: 'ip', ip: ip, score: st[:score], status: status_name(st), dirty: st[:dirty] }]
+    client = info['src'].to_s
+    [client, info['original_src'].to_s].reject(&:empty?).uniq.map do |ip|
+      score, = score_of('ip', ip)
+      st = status('ip', ip, score)
+      update_list_type(info, st) if ip == client || st[:listed] == 'blacklist'
+      { kind: 'ip', ip: ip, score: st[:score], status: status_name(st), dirty: st[:dirty] }
+    end
   end
 
   def upload(sha, data)
@@ -395,7 +408,8 @@ class MailDissection
   # with the fields of the rb_malware datasource.
   def events(info, files, urls, ips)
     base = info.reject { |k, _| %w(headers email_destinations event_type files urls).include?(k) }
-    ip_score = ips.first&.dig(:score)
+    # The worst score of the addresses (the client and the Exchange header)
+    ip_score = (ips.find { |i| i[:dirty] } || ips.first)&.dig(:score)
     base['ip_probe_score'] = ip_score unless ip_score.nil?
     base['application_id_name'] = 'smtp'
     base['status'] = info['action']
