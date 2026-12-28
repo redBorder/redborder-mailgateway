@@ -52,6 +52,7 @@ webui_pass = init_conf['webui_pass']
 
 gateway_node_name = init_conf['gateway_node_name']
 cdomain = init_conf['cdomain']
+manager_fingerprint = init_conf['manager_fingerprint']
 
 network = init_conf['network']
 
@@ -176,11 +177,17 @@ system('service kdump start')
 # Register to the manager  #
 ############################
 if opt["r"]
+  begin
+    RbManagerTls.check!(webui_host, manager_fingerprint)
+  rescue RbManagerTls::Error => e
+    puts "Error: the sensor has not been registered. #{e.message}"
+    exit 1
+  end
   Config_utils.update_chef_roles
   system("sudo hostnamectl set-hostname #{gateway_node_name}")
   Config_utils.ensure_log_file_exists
   system("echo 'Sensor #{gateway_node_name} association in progress...' > #{Config_utils.log_file}")
-  system("/usr/lib/redborder/scripts/rb_associate_sensor.rb -u #{webui_user} -p #{webui_pass} -i #{Config_utils.get_ip_address} -m #{webui_host} >> #{Config_utils.log_file} 2>&1")
+  system("/usr/lib/redborder/scripts/rb_associate_sensor.rb -u #{webui_user} -p #{webui_pass} -i #{Config_utils.get_ip_address} -m #{webui_host} #{manager_fingerprint.to_s.empty? ? '' : "-F #{RbManagerTls.normalize(manager_fingerprint)}"} >> #{Config_utils.log_file} 2>&1")
   if $?.exitstatus == 0
     Config_utils.hook_hosts(webui_host, cdomain)
     Config_utils.replace_chef_server_url(cdomain)
