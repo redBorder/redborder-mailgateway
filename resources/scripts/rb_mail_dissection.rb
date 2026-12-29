@@ -215,7 +215,8 @@ class MailDissection
 
   def reputation_post(url, path, body, timeout)
     uri = URI("#{url.chomp('/')}/#{path}")
-    req = Net::HTTP::Post.new(uri.request_uri, 'Content-Type' => 'application/json')
+    headers = { 'Content-Type' => 'application/json' }.merge(RbMailGateway.reputation_headers(@conf))
+    req = Net::HTTP::Post.new(uri.request_uri, headers)
     req.body = body.to_json
     res = RbMailGateway.http_for(uri, timeout).request(req)
     raise "#{path} answered #{res.code}" unless res.is_a?(Net::HTTPSuccess)
