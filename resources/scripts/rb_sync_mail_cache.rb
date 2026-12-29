@@ -69,7 +69,7 @@ class SyncMailCache
   # With not_found:, a 404 answer gives that value instead of an error.
   def get(path, **opts)
     uri = URI("#{@url}/#{path}")
-    res = RbMailGateway.http_for(uri, 120).request(Net::HTTP::Get.new(uri.request_uri))
+    res = RbMailGateway.http_for(uri, 120).request(Net::HTTP::Get.new(uri.request_uri, RbMailGateway.reputation_headers(@conf)))
     return opts[:not_found] if opts.key?(:not_found) && res.is_a?(Net::HTTPNotFound)
     raise "#{uri.path} answered #{res.code}" unless res.is_a?(Net::HTTPSuccess)
 
