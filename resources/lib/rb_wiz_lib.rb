@@ -658,6 +658,10 @@ EOF
                 break
             end
 
+            # Nothing is sent to the manager before the user trusts it
+            trusted, fingerprint = RbManagerTls.ask(form_results["Address"])
+            next unless trusted
+
             # Password input
             label = "Password"
             data = form_password.new
@@ -685,8 +689,9 @@ EOF
                 node_name = form_results["Sensor Name"]
                 cdomain = form_results["Domain name"]
 
-                if Config_utils.check_manager_credentials(addr, user, password)
+                if Config_utils.check_manager_credentials(addr, user, password, fingerprint)
                     @conf[:host] = addr
+                    @conf[:fingerprint] = fingerprint
                     @conf[:user] = user
                     @conf[:pass] = password
                     @conf[:node_name] = node_name
