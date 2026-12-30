@@ -94,6 +94,12 @@ module RbMailGateway
     http
   end
 
+  # Headers of the requests to rb-reputation (through nginx): it only answers
+  # the registered gateways, by their sensor_uuid
+  def reputation_headers(conf)
+    { 'X-Sensor-UUID' => conf['sensor_uuid'].to_s }
+  end
+
   # Sends the events to the manager through http2k
   # (https://http2k.<cdomain>/rbdata/<sensor_uuid>/rb_mail), one JSON per line.
   # Returns true when http2k accepted them.
